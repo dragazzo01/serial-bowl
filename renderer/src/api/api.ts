@@ -6,12 +6,23 @@ import {
     upsertChaptersFirestore,
     replaceChaptersFirestore,
     deleteStoryFirestore,
+    getAuthState as getBrowserAuthState,
+    signInWithGoogle,
+    signOutOfGoogle,
 } from '../data/firebaseClient'
+import type { AuthState } from '../data/firebaseClient'
+
+export type { AuthState };
 
 export type OrderedChapterData = ChapterData & { order: number };
 
 // api.ts
 export interface AppAPI {
+    // Firestore only lets the owner's Google account through; AuthGate uses these
+    // to get the user signed in before anything below is called.
+    getAuthState: () => Promise<AuthState>;
+    signIn: () => Promise<AuthState>;
+    signOut: () => Promise<AuthState>;
     loadLibrary: () => Promise<StoryData[]>;
     updateStoryMeta: (storyId: string, meta: Partial<StoryData>) => Promise<{ success: boolean }>;
     upsertChapters: (storyId: string, chapters: OrderedChapterData[]) => Promise<{ success: boolean }>;
@@ -27,6 +38,9 @@ export interface AppAPI {
 declare global {
     interface Window {
         electronAPI: {
+            getAuthState: () => Promise<AuthState>;
+            signIn: () => Promise<AuthState>;
+            signOut: () => Promise<AuthState>;
             loadLibrary: () => Promise<StoryData[]>;
             updateStoryMeta: (storyId: string, meta: Partial<StoryData>) => Promise<{ success: boolean }>;
             upsertChapters: (storyId: string, chapters: OrderedChapterData[]) => Promise<{ success: boolean }>;
@@ -45,6 +59,9 @@ declare global {
 }
 
 const electronAPI: AppAPI = {
+    getAuthState: () => window.electronAPI.getAuthState(),
+    signIn: () => window.electronAPI.signIn(),
+    signOut: () => window.electronAPI.signOut(),
     loadLibrary: () => window.electronAPI.loadLibrary(),
     updateStoryMeta: (storyId, meta) => window.electronAPI.updateStoryMeta(storyId, meta),
     upsertChapters: (storyId, chapters) => window.electronAPI.upsertChapters(storyId, chapters),
@@ -86,6 +103,10 @@ async function baseRequest(url: string, userAgent: string = defaultUA): Promise<
 export const ASSETS_BASE_URL = 'https://dragazzo01.github.io/serial-bowl-assests';
 
 const browserAPI: AppAPI = {
+    getAuthState: () => getBrowserAuthState(),
+    signIn: () => signInWithGoogle(),
+    signOut: () => signOutOfGoogle(),
+
     loadLibrary: () => loadLibraryFromFirestore(),
 
     updateStoryMeta: async (storyId, meta) => {

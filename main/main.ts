@@ -21,7 +21,8 @@ import { Story, StoryData, ChapterData } from './lib';
 import path from 'path';
 import fs from 'fs/promises';
 import { collection, collectionGroup, getDocs, getDoc, query, orderBy, doc, setDoc, deleteDoc, writeBatch, QueryDocumentSnapshot } from 'firebase/firestore';
-import { db, toDocId, authReady } from './firebaseClient';
+import { db, toDocId, requireSignedIn } from './firebaseClient';
+import { getAuthState, signIn, signOut, restoreSession } from './authSession';
 
 const PUBLIC_PATH = path.join(__dirname, '../../public/');
 // Local checkout of the serial-bowl-assests repo, which holds every cover image.
@@ -57,6 +58,8 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  // Start the Google token refresh now rather than when the renderer first asks.
+  restoreSession();
   createWindow();
 
   app.on('activate', () => {
@@ -144,7 +147,7 @@ function chunkArray<T>(items: T[], size: number): T[][] {
 // story's subcollection separately, and each chunk holds ~100 chapters instead of
 // 1 - together that's what keeps startup to a couple of document reads.
 async function loadLibraryFromFirestore(): Promise<StoryData[]> {
-  await authReady;
+  requireSignedIn();
   const [storiesSnap, chunksSnap] = await Promise.all([
     getDocs(collection(db, 'stories')),
     getDocs(query(collectionGroup(db, 'chapterChunks'), orderBy('chunkIndex'))),
@@ -166,6 +169,17 @@ async function loadLibraryFromFirestore(): Promise<StoryData[]> {
     chapters: chaptersByStoryId.get(storyDoc.id) ?? [],
   }));
 }
+
+// Sign-in state for the renderer's AuthGate. The renderer never touches Firebase
+// Auth itself in Electron - every Firestore call happens here, in this process.
+ipcMain.handle('auth:getState', () => getAuthState());
+ipcMain.handle('auth:signOut', () => signOut());
+ipcMain.handle('auth:signIn', async (event) => {
+  const state = await signIn();
+  // Sign-in finishes in the system browser; bring the app back to the front.
+  BrowserWindow.fromWebContents(event.sender)?.focus();
+  return state;
+});
 
 // Handle loading the library
 ipcMain.handle('loadLibrary', async () => {
@@ -207,7 +221,7 @@ ipcMain.handle('updateStoryMeta', async (_, storyId: string, meta: Partial<Story
     return { success: true };
   }
   try {
-    await authReady;
+    requireSignedIn();
     const storyRef = doc(db, 'stories', toDocId(storyId));
     await setDoc(storyRef, meta, { merge: true });
     return { success: true };
@@ -227,7 +241,7 @@ ipcMain.handle('upsertChapters', async (_, storyId: string, chapters: Array<Chap
     return { success: true };
   }
   try {
-    await authReady;
+    requireSignedIn();
     const storyRef = doc(db, 'stories', toDocId(storyId));
     const byChunk = new Map<number, Array<ChapterData & { order: number }>>();
     for (const chapter of chapters) {
@@ -278,7 +292,7 @@ ipcMain.handle('replaceChapters', async (_, storyId: string, chapters: ChapterDa
     return { success: true };
   }
   try {
-    await authReady;
+    requireSignedIn();
     const storyRef = doc(db, 'stories', toDocId(storyId));
     const chunksCol = collection(storyRef, 'chapterChunks');
 
@@ -308,7 +322,7 @@ ipcMain.handle('deleteStory', async (_, storyId: string) => {
     return { success: true };
   }
   try {
-    await authReady;
+    requireSignedIn();
     const storyRef = doc(db, 'stories', toDocId(storyId));
     const chunksCol = collection(storyRef, 'chapterChunks');
     const existing = await getDocs(chunksCol);

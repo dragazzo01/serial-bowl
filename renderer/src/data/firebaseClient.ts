@@ -15,7 +15,17 @@ import {
     QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { connectStorageEmulator, getStorage } from 'firebase/storage';
-import { getAuth, connectAuthEmulator, signInAnonymously } from 'firebase/auth';
+import {
+    getAuth,
+    connectAuthEmulator,
+    signInWithCustomToken,
+    signInWithPopup,
+    signInWithRedirect,
+    getRedirectResult,
+    signOut,
+    GoogleAuthProvider,
+    User,
+} from 'firebase/auth';
 // Type-only: library.ts imports api.ts, which will import from this file, so this
 // must never become a real runtime import or it'd be a circular dependency.
 import type { StoryData, ChapterData } from './library';
@@ -43,10 +53,14 @@ export const db = getFirestore(firebaseApp);
 export const storage = getStorage(firebaseApp);
 const auth = getAuth(firebaseApp);
 
-// Vite HMR can re-run this module; guard so we don't try to connect/sign-in twice.
+// The one Firebase Auth UID allowed through firestore.rules - the owner's Google
+// account. Must match OWNER_UID in main/firebaseConfig.ts and firestore.rules.
+// Not a secret: a UID can't be used to sign in.
+export const OWNER_UID = '21LDYc8K6weWktK81hJuAvgGIB92';
+
+// Vite HMR can re-run this module; guard so we don't connect the emulators twice.
 const globalFlags = globalThis as unknown as {
     __sbEmulatorsConnected?: boolean;
-    __sbAuthReady?: Promise<void>;
 };
 
 if (useEmulators && !globalFlags.__sbEmulatorsConnected) {
@@ -56,19 +70,78 @@ if (useEmulators && !globalFlags.__sbEmulatorsConnected) {
     globalFlags.__sbEmulatorsConnected = true;
 }
 
-// Firestore rules require request.auth != null (see ../../../firestore.rules) -
-// not per-user access control (there's only one user), just a gate against
-// anyone who didn't come through the app. Every exported Firestore call below
-// awaits this first.
-if (!globalFlags.__sbAuthReady) {
-    globalFlags.__sbAuthReady = signInAnonymously(auth)
-        .then(() => {})
-        .catch((error) => {
-            console.error('Firebase anonymous sign-in failed:', error);
-            throw error;
-        });
+export type AuthState =
+    | { signedIn: false; error?: string }
+    | { signedIn: true; uid: string; email: string | null; isOwner: boolean };
+
+function stateOf(user: User | null): AuthState {
+    if (!user) return { signedIn: false };
+    return { signedIn: true, uid: user.uid, email: user.email, isOwner: !!OWNER_UID && user.uid === OWNER_UID };
 }
-export const authReady: Promise<void> = globalFlags.__sbAuthReady;
+
+// Browser sign-in, used by the PWA only - in Electron every Firestore call runs
+// in the main process, which signs itself in (see main/authSession.ts), so
+// nothing here runs there. Firebase keeps the browser session in IndexedDB, so
+// this only has to happen once per device.
+export async function getAuthState(): Promise<AuthState> {
+    try {
+        // Completes a signInWithRedirect started on the previous page load.
+        await getRedirectResult(auth);
+    } catch (error) {
+        console.error('Google sign-in redirect failed:', error);
+    }
+    await auth.authStateReady();
+    return stateOf(auth.currentUser);
+}
+
+// Same trick as main/firebaseClient.ts: the auth emulator accepts unsigned
+// custom tokens, so `npm run dev` signs in as the owner with no Google round trip.
+async function signInToEmulatorAsOwner(): Promise<User> {
+    if (!OWNER_UID) throw new Error('OWNER_UID is not set in renderer/src/data/firebaseClient.ts.');
+    const encode = (part: object) =>
+        btoa(JSON.stringify(part)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const now = Math.floor(Date.now() / 1000);
+    const unsignedToken = `${encode({ alg: 'none', typ: 'JWT' })}.${encode({
+        uid: OWNER_UID,
+        sub: OWNER_UID,
+        iat: now,
+        exp: now + 3600,
+        aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
+    })}.`;
+    return (await signInWithCustomToken(auth, unsignedToken)).user;
+}
+
+export async function signInWithGoogle(): Promise<AuthState> {
+    try {
+        if (useEmulators) return stateOf(await signInToEmulatorAsOwner());
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        try {
+            return stateOf((await signInWithPopup(auth, provider)).user);
+        } catch (error) {
+            // Some installed-PWA shells block popups outright; a full-page
+            // redirect works there, and getAuthState() picks up the result.
+            if ((error as { code?: string }).code === 'auth/popup-blocked') {
+                await signInWithRedirect(auth, provider);
+            }
+            throw error;
+        }
+    } catch (error) {
+        console.error('Google sign-in failed:', error);
+        return { signedIn: false, error: error instanceof Error ? error.message : String(error) };
+    }
+}
+
+export async function signOutOfGoogle(): Promise<AuthState> {
+    await signOut(auth);
+    return stateOf(null);
+}
+
+// Every exported Firestore call below runs this first: a clear error beats the
+// permission-denied Firestore would otherwise return.
+function requireSignedIn(): void {
+    if (!auth.currentUser) throw new Error('Not signed in to Firebase.');
+}
 
 // Firestore document IDs can't contain "/"; titles are otherwise safe to use directly.
 export function toDocId(title: string): string {
@@ -112,7 +185,7 @@ async function commitInBatches(refs: { ref: any; data?: any }[], op: 'set' | 'de
 // Reconstructs StoryData[] from Firestore's story-doc + chapterChunks-subcollection
 // shape - mirrors main/main.ts's loadLibraryFromFirestore for the Electron side.
 export async function loadLibraryFromFirestore(): Promise<StoryData[]> {
-    await authReady;
+    requireSignedIn();
     const [storiesSnap, chunksSnap] = await Promise.all([
         getDocs(collection(db, 'stories')),
         getDocs(query(collectionGroup(db, 'chapterChunks'), orderBy('chunkIndex'))),
@@ -136,7 +209,7 @@ export async function loadLibraryFromFirestore(): Promise<StoryData[]> {
 }
 
 export async function updateStoryMetaFirestore(storyId: string, meta: Partial<StoryData>): Promise<void> {
-    await authReady;
+    requireSignedIn();
     const storyRef = doc(db, 'stories', toDocId(storyId));
     await setDoc(storyRef, meta, { merge: true });
 }
@@ -149,7 +222,7 @@ export async function upsertChaptersFirestore(
     storyId: string,
     chapters: Array<ChapterData & { order: number }>
 ): Promise<void> {
-    await authReady;
+    requireSignedIn();
     const storyRef = doc(db, 'stories', toDocId(storyId));
     const byChunk = new Map<number, Array<ChapterData & { order: number }>>();
     for (const chapter of chapters) {
@@ -178,7 +251,7 @@ export async function upsertChaptersFirestore(
 // afterward, so a crash/connection loss mid-operation still leaves the story's
 // chapters intact - at worst a few stale extra chunk docs to clean up next time.
 export async function replaceChaptersFirestore(storyId: string, chapters: ChapterData[]): Promise<void> {
-    await authReady;
+    requireSignedIn();
     const storyRef = doc(db, 'stories', toDocId(storyId));
     const chunksCol = collection(storyRef, 'chapterChunks');
 
@@ -197,7 +270,7 @@ export async function replaceChaptersFirestore(storyId: string, chapters: Chapte
 }
 
 export async function deleteStoryFirestore(storyId: string): Promise<void> {
-    await authReady;
+    requireSignedIn();
     const storyRef = doc(db, 'stories', toDocId(storyId));
     const chunksCol = collection(storyRef, 'chapterChunks');
     const existing = await getDocs(chunksCol);

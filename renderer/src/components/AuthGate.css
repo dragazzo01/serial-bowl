@@ -1,0 +1,51 @@
+.auth-gate {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    min-height: 100vh;
+    padding: 1rem;
+    box-sizing: border-box;
+    text-align: center;
+    color: var(--color-text);
+    background: var(--color-bg);
+}
+
+.auth-gate h1 {
+    margin: 0 0 0.5rem;
+}
+
+.auth-gate button {
+    padding: 0.6rem 1.2rem;
+    font-size: 1rem;
+    border: none;
+    border-radius: 6px;
+    color: var(--color-text-4);
+    background: var(--color-save);
+    cursor: pointer;
+}
+
+.auth-gate button:hover:not(:disabled) {
+    background: var(--color-save-hover);
+}
+
+.auth-gate button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.auth-gate p {
+    margin: 0;
+}
+
+.auth-gate-detail {
+    color: var(--color-text-2);
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+}
+
+.auth-gate-error {
+    color: var(--color-delete);
+    max-width: 40rem;
+}

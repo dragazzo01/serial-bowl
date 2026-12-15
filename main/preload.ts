@@ -2,6 +2,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  getAuthState: () => ipcRenderer.invoke('auth:getState'),
+  signIn: () => ipcRenderer.invoke('auth:signIn'),
+  signOut: () => ipcRenderer.invoke('auth:signOut'),
   loadLibrary: () => ipcRenderer.invoke('loadLibrary'),
   updateStoryMeta: (storyId: string, meta: unknown) => ipcRenderer.invoke('updateStoryMeta', storyId, meta),
   upsertChapters: (storyId: string, chapters: unknown) => ipcRenderer.invoke('upsertChapters', storyId, chapters),

@@ -10,7 +10,8 @@ import {
 // Electron app itself, so this script always talks to whichever project (demo
 // emulator or real) main.ts would - see ../main/firebaseClient.ts. To rehost
 // against the real project, run with SB_USE_FIREBASE_EMULATORS=false.
-import { db, authReady, useEmulators } from '../main/firebaseClient';
+import { db, useEmulators } from '../main/firebaseClient';
+import { signInFromTerminal } from './signInFromTerminal';
 
 // Same checkout main.ts's app-image handler reads from, and the same repo that
 // GitHub Pages serves at ASSETS_BASE_URL. Override with SB_ASSETS_DIR if the
@@ -138,7 +139,7 @@ async function run(): Promise<void> {
     if (dryRun) console.log('Dry run - nothing will be written.\n');
     else console.log('');
 
-    await authReady;
+    await signInFromTerminal();
     await fs.mkdir(IMAGES_DIR, { recursive: true });
 
     const taken = new Set(await fs.readdir(IMAGES_DIR));

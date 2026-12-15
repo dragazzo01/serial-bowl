@@ -8,7 +8,8 @@ import path from 'path';
 // Reuses the same env-driven config, emulator switch, and Auth sign-in as the
 // Electron app itself, so this script always talks to whichever project (demo
 // emulator or real) main.ts would - see ../main/firebaseClient.ts.
-import { db, authReady, toDocId } from '../main/firebaseClient';
+import { db, toDocId } from '../main/firebaseClient';
+import { signInFromTerminal } from './signInFromTerminal';
 
 const ASSETS_DIR = '/home/dragazzo/Documents/SerialBowl/serial-bowl-assests';
 const LIBRARY_PATH = path.join(ASSETS_DIR, 'library.json');
@@ -59,7 +60,7 @@ async function migrateStory(story: StoryData): Promise<void> {
 }
 
 async function run(): Promise<void> {
-    await authReady;
+    await signInFromTerminal();
 
     // Images stay out of this for now - Firebase Storage requires the Blaze
     // plan, and Electron already serves them straight off local disk (see

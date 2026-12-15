@@ -1,7 +1,16 @@
 import { app as electronApp } from 'electron';
 import { initializeApp } from 'firebase/app';
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
-import { getAuth, connectAuthEmulator, signInAnonymously } from 'firebase/auth';
+import {
+    getAuth,
+    connectAuthEmulator,
+    signInWithCredential,
+    signInWithCustomToken,
+    signOut,
+    GoogleAuthProvider,
+    User,
+} from 'firebase/auth';
+import { signInInteractively, refreshIdToken, GoogleTokens } from './googleAuth';
 // Real project config plus `.env` FIREBASE_* overrides - see firebaseConfig.ts.
 // `.env`'s SB_USE_FIREBASE_EMULATORS still lets a dev build point at the local
 // emulator instead - see useEmulators below.
@@ -10,6 +19,10 @@ import {
     EMULATOR_HOST,
     FIRESTORE_EMULATOR_PORT,
     AUTH_EMULATOR_PORT,
+    OWNER_UID,
+    GOOGLE_DESKTOP_CLIENT_ID,
+    GOOGLE_DESKTOP_CLIENT_SECRET,
+    emulatorOwnerToken,
 } from './firebaseConfig';
 
 // SB_USE_FIREBASE_EMULATORS, when explicitly set in `.env`, always wins - this is
@@ -26,22 +39,61 @@ export const useEmulators =
 export const firebaseApp = initializeApp(firebaseConfig);
 const app = firebaseApp;
 export const db = getFirestore(app);
-const auth = getAuth(app);
+export const auth = getAuth(app);
 
 if (useEmulators) {
     connectFirestoreEmulator(db, EMULATOR_HOST, FIRESTORE_EMULATOR_PORT);
     connectAuthEmulator(auth, `http://${EMULATOR_HOST}:${AUTH_EMULATOR_PORT}`, { disableWarnings: true });
 }
 
-// Firestore rules require request.auth != null (see ../firestore.rules) - this
-// isn't per-user access control, just a gate against anyone who didn't come
-// through the app. Every Firestore call below must await this first.
-export const authReady: Promise<void> = signInAnonymously(auth)
-    .then(() => {})
-    .catch((error) => {
-        console.error('Firebase anonymous sign-in failed:', error);
-        throw error;
-    });
+// firestore.rules only let OWNER_UID through, so nothing below works until one
+// of the sign-in functions has run. This module only signs in; remembering the
+// session between launches is the caller's job (see authSession.ts for Electron).
+
+const googleClient = { clientId: GOOGLE_DESKTOP_CLIENT_ID, clientSecret: GOOGLE_DESKTOP_CLIENT_SECRET };
+
+// The auth emulator accepts unsigned custom tokens, so a dev build can sign in
+// as the owner's UID without any Google round trip - and the emulator still
+// enforces firestore.rules, so dev exercises the same owner-only check.
+async function signInToEmulatorAsOwner(): Promise<User> {
+    return (await signInWithCustomToken(auth, emulatorOwnerToken())).user;
+}
+
+async function signInWithGoogleIdToken(idToken: string): Promise<User> {
+    return (await signInWithCredential(auth, GoogleAuthProvider.credential(idToken))).user;
+}
+
+// Opens Google's sign-in page via `openUrl` (on the real project). Returns the
+// Google refresh token too, if any, so the caller can store it for signInSilently.
+export async function signInInteractivelyAsOwner(
+    openUrl: (url: string) => void | Promise<void>,
+): Promise<{ user: User; refreshToken?: string }> {
+    if (useEmulators) return { user: await signInToEmulatorAsOwner() };
+    const tokens: GoogleTokens = await signInInteractively(googleClient, openUrl);
+    return { user: await signInWithGoogleIdToken(tokens.idToken), refreshToken: tokens.refreshToken };
+}
+
+// Signs in from a stored Google refresh token, with no UI. Throws (code
+// 'invalid_grant') if Google no longer accepts it.
+export async function signInSilently(refreshToken: string | null): Promise<User | null> {
+    if (useEmulators) return signInToEmulatorAsOwner();
+    if (!refreshToken) return null;
+    return signInWithGoogleIdToken(await refreshIdToken(googleClient, refreshToken));
+}
+
+export async function signOutOfFirebase(): Promise<void> {
+    await signOut(auth);
+}
+
+export function isOwner(user: User | null): boolean {
+    return !!user && !!OWNER_UID && user.uid === OWNER_UID;
+}
+
+// Every Firestore call awaits this first: a clear error beats the
+// permission-denied Firestore would otherwise return.
+export function requireSignedIn(): void {
+    if (!auth.currentUser) throw new Error('Not signed in to Firebase.');
+}
 
 // Firestore document IDs can't contain "/"; titles are otherwise safe to use directly.
 export function toDocId(title: string): string {

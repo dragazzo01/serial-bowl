@@ -9,7 +9,15 @@ import {
     writeBatch,
     Firestore,
 } from 'firebase/firestore';
-import { getAuth, connectAuthEmulator, signInAnonymously } from 'firebase/auth';
+import { spawn } from 'child_process';
+import {
+    getAuth,
+    connectAuthEmulator,
+    signInWithCredential,
+    signInWithCustomToken,
+    GoogleAuthProvider,
+} from 'firebase/auth';
+import { signInInteractively } from '../main/googleAuth';
 // Imported from firebaseConfig.ts, not firebaseClient.ts: the client picks one
 // target (real or emulator) at import time, and this script needs both at once.
 import {
@@ -18,6 +26,10 @@ import {
     EMULATOR_HOST,
     FIRESTORE_EMULATOR_PORT,
     AUTH_EMULATOR_PORT,
+    OWNER_UID,
+    GOOGLE_DESKTOP_CLIENT_ID,
+    GOOGLE_DESKTOP_CLIENT_SECRET,
+    emulatorOwnerToken,
 } from '../main/firebaseConfig';
 
 // Makes the local emulator an exact copy of the real project's library: every
@@ -59,8 +71,24 @@ async function signedInFirestore(app: FirebaseApp, emulator: boolean): Promise<F
         connectFirestoreEmulator(db, EMULATOR_HOST, FIRESTORE_EMULATOR_PORT);
         connectAuthEmulator(auth, AUTH_EMULATOR_URL, { disableWarnings: true });
     }
-    // firestore.rules require a signed-in user, on the emulator as well as the real project.
-    await signInAnonymously(auth);
+    // firestore.rules only let OWNER_UID through, on the emulator as well as the
+    // real project. The emulator takes an unsigned token for that UID; the real
+    // project needs an actual Google sign-in (see ../main/googleAuth.ts).
+    if (emulator) {
+        await signInWithCustomToken(auth, emulatorOwnerToken());
+        return db;
+    }
+    const { idToken } = await signInInteractively(
+        { clientId: GOOGLE_DESKTOP_CLIENT_ID, clientSecret: GOOGLE_DESKTOP_CLIENT_SECRET },
+        (url) => {
+            console.log(`Sign in with Google to read the real library:\n  ${url}\n`);
+            spawn('xdg-open', [url], { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+        },
+    );
+    const { user } = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+    if (user.uid !== OWNER_UID) {
+        throw new Error(`Signed in as ${user.email ?? user.uid}, which isn't the library owner (OWNER_UID).`);
+    }
     return db;
 }
 

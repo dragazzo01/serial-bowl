@@ -2,26 +2,20 @@
 import { LibraryProvider } from './data/libraryContext';
 import MainView from './components/MainView';
 import WebsiteView from './pwa-content/WebsiteView'
+import AuthGate from './components/AuthGate';
 import api from './api/api'
 import './style/theme.css';
 
 
 
 function App() {
-  if (api.isElectron) {
-    return (
+  return (
+    <AuthGate>
       <LibraryProvider>
-        <MainView />
+        {api.isElectron ? <MainView /> : <WebsiteView />}
       </LibraryProvider>
-    );
-  } else {
-    return (
-      <LibraryProvider>
-        <WebsiteView />
-      </LibraryProvider>
-    )
-  }
-  
+    </AuthGate>
+  );
 }
 
 export default App;

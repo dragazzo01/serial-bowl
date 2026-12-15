@@ -54,9 +54,19 @@ Saves are granular. Each chapter and story tracks what changed, and
 affected chunks, or a rewrite of one story's chunks when chapters are inserted
 or removed mid-list. This keeps usage inside Firestore's free daily quota.
 
-Every client signs in anonymously before touching Firestore, and
-`firestore.rules` only lets signed-in clients through. That keeps out anyone
-who isn't using the app. It isn't per-user access control.
+`firestore.rules` only lets one Firebase Auth UID through: the owner's Google
+account. The PWA signs in with Firebase's Google popup. Electron can't, because
+Google blocks its sign-in page inside embedded app windows. So the main process
+opens it in the system browser and catches the redirect on 127.0.0.1
+(`main/googleAuth.ts`). It then keeps the Google refresh token, encrypted with
+the OS keyring, so later launches sign in silently (`main/authSession.ts`). The
+scripts use the same browser flow but don't remember it. Against the emulator,
+every client signs in as the owner UID with an unsigned custom token, which only
+the emulator accepts.
+
+The owner UID is written in three places that must agree: `firestore.rules`,
+`OWNER_UID` in `main/firebaseConfig.ts`, and `OWNER_UID` in
+`renderer/src/data/firebaseClient.ts`.
 
 ## Setup
 
