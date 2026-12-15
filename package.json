@@ -15,7 +15,7 @@
     "watch:main": "tsc -w -p main/tsconfig.json",
     "clean": "rimraf dist release",
     "serve": "cd renderer && npm run serve",
-    "prod": "npm run clean && npm run build && npx electron-builder --linux snap && sudo snap install ./release/serial-bowl_1.0.0_amd64.snap --dangerous",
+    "prod": "npm run clean && npm run build && npx electron-builder --linux snap && sudo snap install ./release/serial-bowl_1.0.0_amd64.snap --dangerous && sudo snap connect serial-bowl:password-manager-service",
     "test": "npx ts-node scripts/test.ts",
     "emulators": "firebase emulators:start --project demo-serial-bowl --import=./.emulator-data --export-on-exit",
     "migrate:firebase": "npx ts-node --transpile-only scripts/migrateToFirebase.ts",
@@ -60,7 +60,8 @@
     "snap": {
       "plugs": [
         "default",
-        "network-bind"
+        "network-bind",
+        "password-manager-service"
       ]
     }
   }
