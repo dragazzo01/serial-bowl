@@ -20,7 +20,11 @@ export default defineConfig({
         short_name: 'SerialBowl',
         description: 'Track serialized content like manga, manhwa, and web novels',
         theme_color: '#ffffff',
-        start_url: '/index.html', // 🚨 point to your PWA-specific index
+        // Relative to the manifest, so it resolves to /serial-bowl/ on GitHub Pages
+        // and / under `npm run serve` - an absolute path breaks the installed app
+        // on Pages, where the site isn't at the domain root.
+        start_url: './',
+        scope: './',
         display: 'standalone',
       }
     })
@@ -39,12 +43,5 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: {
-      "/api": {
-        target: "http://localhost:8888",
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, "/.netlify/functions"),
-      },
-    },
   },
 })
