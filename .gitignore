@@ -87,3 +87,5 @@ ui-debug.log
 
 # Pre-rehost coverImage snapshot written by scripts/rehostCovers.ts
 covers-backup.json
+
+todo.txt
