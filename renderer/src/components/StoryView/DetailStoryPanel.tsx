@@ -64,11 +64,7 @@ const DetailStoryPanel: React.FC<DetailStoryPanelProps> = ({
     const setAllChapters = (read: boolean) => {
         if (deleteMode) return; // Don't allow read/unread all while in delete mode
         
-        story.chapters.forEach(chapter => {
-            if (chapter.read !== read) {
-                chapter.toggle();
-            }
-        });
+        story.setAllChaptersRead(read);
         saveChapterUpdate();
     };
 

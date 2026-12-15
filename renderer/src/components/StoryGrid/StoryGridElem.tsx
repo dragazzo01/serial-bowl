@@ -6,14 +6,14 @@ import './StoryGridElem.css';
 interface StoryGridElemProps {
     story: Story;
     onClick: (story: Story) => void;
-    onToggleUpdates: (story: Story) => void;
+    onReadAll: (story: Story) => void;
     onChapterClick: (chapter: Chapter) => void;
 }
 
 const StoryGridElem: React.FC<StoryGridElemProps> = ({
     story,
     onClick,
-    onToggleUpdates,
+    onReadAll,
     onChapterClick
 }) => {
     const lastRead = story.getLastReadChapter();
@@ -35,9 +35,9 @@ const StoryGridElem: React.FC<StoryGridElemProps> = ({
         }
     };
 
-    const handleToggleUpdates = (e: React.MouseEvent) => {
+    const handleReadAll = (e: React.MouseEvent) => {
         e.stopPropagation();
-        onToggleUpdates(story);
+        onReadAll(story);
     };
 
     return (
@@ -64,10 +64,11 @@ const StoryGridElem: React.FC<StoryGridElemProps> = ({
                 <h3 className="story-title">{story.title}</h3>
 
                 <button
-                    className="updates-button"
-                    onClick={handleToggleUpdates}
+                    className="read-all-button"
+                    onClick={handleReadAll}
+                    disabled={!firstUnread}
                 >
-                    {story.checkForUpdates ? 'Disable Updates' : 'Enable Updates'}
+                    Read All
                 </button>
 
                 {lastRead && (

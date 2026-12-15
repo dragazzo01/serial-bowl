@@ -56,9 +56,8 @@ const MainView: React.FC = () => {
         setSideWindow('none');
     }
 
-    const handleToggleUpdates = (story: Story) => {
-        // Toggle updates for the story
-        story.checkForUpdates = !story.checkForUpdates;
+    const handleReadAll = (story: Story) => {
+        story.setAllChaptersRead(true);
         updateLibrary();
         setStories([...stories]); // Trigger re-render
     };
@@ -192,7 +191,7 @@ const MainView: React.FC = () => {
                     <StoryGrid
                         stories={stories}
                         onStoryClick={handleStoryClick}
-                        onToggleUpdates={handleToggleUpdates}
+                        onReadAll={handleReadAll}
                         onChapterClick={handleChapterClick}
                      />}
                 sideComponent={

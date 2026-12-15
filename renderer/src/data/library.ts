@@ -161,9 +161,18 @@ export class Story {
         });
     }
 
+    // coverImage is normally just a filename in the serial-bowl-assests images/
+    // folder, which api.getImageUrl() resolves against local disk (Electron) or
+    // the GitHub Pages mirror (browser/PWA). A full URL is still honoured so a
+    // story added by pasting a cover link renders right away - scripts/rehostCovers.ts
+    // is what later pulls that image into the assets repo and rewrites this field.
     async setCover() {
+        if (!this.coverRelativePath) {
+            this.coverPath = '';
+            return;
+        }
 
-        if (this.coverRelativePath.includes("https://")) {
+        if (/^https?:\/\//i.test(this.coverRelativePath)) {
             this.coverPath = this.coverRelativePath;
         } else {
             this.coverPath = await api.getImageUrl(this.coverRelativePath);
@@ -207,6 +216,12 @@ export class Story {
     getFirstUnread(): Chapter | null {
         const unread = this.chapters.find(chap => !chap.read);
         return unread || null;
+    }
+
+    setAllChaptersRead(read: boolean): void {
+        this.chapters.forEach(chapter => {
+            if (chapter.read !== read) chapter.toggle();
+        });
     }
 
     // Appended at the end, so no existing chapter's order shifts - only the new

@@ -84,3 +84,6 @@ firebase-debug.log
 firestore-debug.log
 ui-debug.log
 .emulator-data/
+
+# Pre-rehost coverImage snapshot written by scripts/rehostCovers.ts
+covers-backup.json

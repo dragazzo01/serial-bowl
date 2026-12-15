@@ -92,6 +92,13 @@ async function baseRequest(url: string, userAgent: string = defaultUA): Promise<
 }
 
 
+// GitHub Pages mirror of the serial-bowl-assests repo, which is where every
+// cover image lives - see scripts/rehostCovers.ts, which downloads third-party
+// covers into that repo so the app never hotlinks a site that can rate-limit or
+// drop them. Electron reads the same files off local disk instead (preload.ts's
+// app-image:// URLs), falling back to this host when a file isn't there yet.
+export const ASSETS_BASE_URL = 'https://dragazzo01.github.io/serial-bowl-assests';
+
 // Every build (local dev, serve, and the deployed GitHub Pages build) talks to
 // Firestore/the emulator by default. VITE_LIBRARY_SOURCE=static is a manual
 // escape hatch to fall back to the static library.json instead, e.g. for a
@@ -106,7 +113,7 @@ const browserAPI: AppAPI = {
             return loadLibraryFromFirestore();
         }
 
-        const data = await fetch("https://dragazzo01.github.io/serial-bowl-assests/library.json")
+        const data = await fetch(`${ASSETS_BASE_URL}/library.json`)
 
         if (!data.ok) {
             throw new Error(`Failed to fetch page. Status code: ${data.status}`);
@@ -174,7 +181,7 @@ const browserAPI: AppAPI = {
     },
 
     getImageUrl: async (relativePath: string): Promise<string> => {
-        return `https://dragazzo01.github.io/serial-bowl-assests/images/${relativePath}`;
+        return `${ASSETS_BASE_URL}/images/${encodeURIComponent(relativePath)}`;
     },
 
     isElectron: false,

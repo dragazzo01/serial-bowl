@@ -19,7 +19,9 @@
     "prod": "npm run clean && npm run build && npx electron-builder --linux snap && sudo snap install ./release/serial-bowl_1.0.0_amd64.snap --dangerous",
     "test": "npx ts-node scripts/test.ts",
     "emulators": "firebase emulators:start --project demo-serial-bowl --import=./.emulator-data --export-on-exit",
-    "migrate:firebase": "npx ts-node --transpile-only scripts/migrateToFirebase.ts"
+    "migrate:firebase": "npx ts-node --transpile-only scripts/migrateToFirebase.ts",
+    "covers": "npx ts-node --transpile-only scripts/rehostCovers.ts",
+    "sync:local": "npx ts-node --transpile-only scripts/syncLocalEmulator.ts"
   },
   "dependencies": {
     "cheerio": "^1.1.2",

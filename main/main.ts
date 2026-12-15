@@ -24,9 +24,17 @@ import { collection, collectionGroup, getDocs, getDoc, query, orderBy, doc, setD
 import { db, toDocId, authReady } from './firebaseClient';
 
 const PUBLIC_PATH = path.join(__dirname, '../../public/');
-const ASSETSDIR = "/home/dragazzo/Documents/SerialBowl/serial-bowl-assests";
+// Local checkout of the serial-bowl-assests repo, which holds every cover image.
+// Overridable because the default is one machine's path: a packaged build
+// installed anywhere else won't have it, and falls back to ASSETS_BASE_URL below.
+const ASSETSDIR = process.env.SB_ASSETS_DIR || "/home/dragazzo/Documents/SerialBowl/serial-bowl-assests";
 
-const isDev = !app.isPackaged; // true when running `npm run dev` - gates window loading only; storage is always Firestore, dev and packaged alike
+// GitHub Pages mirror of that same repo - the PWA's only source for covers (see
+// renderer/src/api/api.ts), and this process's fallback when a file isn't on disk.
+const ASSETS_BASE_URL = 'https://dragazzo01.github.io/serial-bowl-assests';
+
+const isDev = !app.isPackaged; // true when running `npm run dev` - gates window loading, and disables every Firestore write (see the write handlers below)
+const save = true;
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -56,26 +64,39 @@ app.whenReady().then(() => {
   });
 
   protocol.handle('app-image', async (request) => {
-    try {
-      const relativePath = path.normalize(
-        decodeURIComponent(request.url.replace('app-image:///', ''))
-      );
+    // Covers are always flat filenames directly inside images/, so reducing to a
+    // basename both matches that layout and stops a "../.." in the URL from
+    // walking out of the assets directory.
+    const filename = path.basename(
+      decodeURIComponent(request.url.replace('app-image:///', ''))
+    );
 
-      const actualPath = path.join(ASSETSDIR, 'images', relativePath);
-
-      const buffer = await fs.readFile(actualPath);
-
-      // Convert Buffer into Uint8Array
-      const uint8 = new Uint8Array(buffer);
-
-      return new Response(uint8, {
-        headers: {
-          "Content-Type": getMimeType(actualPath),
-        },
-      });
-    } catch (error) {
-      console.error(`Error loading image:`, error);
+    if (!filename || filename === '.' || filename === '..') {
       return new Response(null, { status: 404 });
+    }
+
+    const actualPath = path.join(ASSETSDIR, 'images', filename);
+
+    try {
+      const buffer = await fs.readFile(actualPath);
+      return new Response(new Uint8Array(buffer), {
+        headers: { "Content-Type": getMimeType(actualPath) },
+      });
+    } catch {
+      // Not on this machine - either there's no assets checkout here, or the
+      // cover was added on another device and hasn't been pulled yet. The Pages
+      // mirror serves the same file, so use it rather than showing no cover.
+      try {
+        const response = await fetch(`${ASSETS_BASE_URL}/images/${encodeURIComponent(filename)}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+        return new Response(new Uint8Array(await response.arrayBuffer()), {
+          headers: { "Content-Type": getMimeType(filename) },
+        });
+      } catch (error) {
+        console.error(`Error loading image "${filename}":`, error);
+        return new Response(null, { status: 404 });
+      }
     }
   });
 });
@@ -175,7 +196,16 @@ function chunkDocRef(storyRef: ReturnType<typeof doc>, chunkIndex: number) {
 // Granular writes for the Firestore/emulator path only (see loadLibraryFromFirestore
 // above) — these exist so reading/marking-read doesn't rewrite the whole library on
 // every action, which would burn through Firestore's free daily write quota fast.
+//
+// In dev every one of them short-circuits before touching Firestore, so a dev
+// session can browse and click around without persisting anything - not even to
+// the emulator. They still report success, so the renderer clears its dirty flags
+// and behaves exactly as it would against a real write.
 ipcMain.handle('updateStoryMeta', async (_, storyId: string, meta: Partial<StoryData>) => {
+  if (isDev && !save) {
+    console.log('[dev] skipping updateStoryMeta for', storyId);
+    return { success: true };
+  }
   try {
     await authReady;
     const storyRef = doc(db, 'stories', toDocId(storyId));
@@ -192,6 +222,10 @@ ipcMain.handle('updateStoryMeta', async (_, storyId: string, meta: Partial<Story
 // its current contents, patch just the changed slots, write the whole chunk back.
 // Still one read + one write per touched CHUNK, not per chapter.
 ipcMain.handle('upsertChapters', async (_, storyId: string, chapters: Array<ChapterData & { order: number }>) => {
+  if (isDev && !save) {
+    console.log(`[dev] skipping upsertChapters for ${storyId} (${chapters.length} chapters)`);
+    return { success: true };
+  }
   try {
     await authReady;
     const storyRef = doc(db, 'stories', toDocId(storyId));
@@ -239,6 +273,10 @@ ipcMain.handle('upsertChapters', async (_, storyId: string, chapters: Array<Chap
 // still leaves the story's chapters intact - at worst a few stale extra chunk
 // docs to clean up on the next successful replaceChapters call.
 ipcMain.handle('replaceChapters', async (_, storyId: string, chapters: ChapterData[]) => {
+  if (isDev && !save) {
+    console.log(`[dev] skipping replaceChapters for ${storyId} (${chapters.length} chapters)`);
+    return { success: true };
+  }
   try {
     await authReady;
     const storyRef = doc(db, 'stories', toDocId(storyId));
@@ -265,6 +303,10 @@ ipcMain.handle('replaceChapters', async (_, storyId: string, chapters: ChapterDa
 });
 
 ipcMain.handle('deleteStory', async (_, storyId: string) => {
+  if (isDev && !save) {
+    console.log('[dev] skipping deleteStory for', storyId);
+    return { success: true };
+  }
   try {
     await authReady;
     const storyRef = doc(db, 'stories', toDocId(storyId));

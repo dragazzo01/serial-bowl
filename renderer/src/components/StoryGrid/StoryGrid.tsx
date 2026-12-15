@@ -8,14 +8,14 @@ import './StoryGrid.css';
 interface StoryGridProps {
     stories: Story[];
     onStoryClick: (story: Story) => void;
-    onToggleUpdates: (story: Story) => void;
+    onReadAll: (story: Story) => void;
     onChapterClick: (chapter: Chapter) => void;
 }
 
 const StoryGrid: React.FC<StoryGridProps> = ({
     stories,
     onStoryClick,
-    onToggleUpdates,
+    onReadAll,
     onChapterClick
 }) => {
     const [filters, setFilters] = useState<StoryGridFilters>(DEFAULT_STORY_GRID_FILTERS);
@@ -44,7 +44,7 @@ const StoryGrid: React.FC<StoryGridProps> = ({
                         key={story.title}
                         story={story}
                         onClick={onStoryClick}
-                        onToggleUpdates={onToggleUpdates}
+                        onReadAll={onReadAll}
                         onChapterClick={onChapterClick}
                     />
                 ))}

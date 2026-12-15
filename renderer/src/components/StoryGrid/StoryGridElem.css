@@ -36,7 +36,7 @@
         margin-bottom: 12px;
     }
 
-    .updates-button {
+    .read-all-button {
         padding: 6px 12px;
         font-size: 0.9rem;
         margin: 8px 0;
@@ -136,7 +136,7 @@
     -webkit-box-orient: vertical;
 }
 
-.updates-button {
+.read-all-button {
     margin: 4px 0;
     padding: 4px 8px;
     background-color: var(--color-neutral);
@@ -148,8 +148,16 @@
     align-self: flex-start;
 }
 
-.updates-button:hover {
+.read-all-button:not(:disabled):hover {
     background-color: var(--color-neutral-hover);
+}
+
+.read-all-button:disabled {
+    background-color: var(--color-read-disable);
+    border-color: var(--color-read-disable);
+    color: var(--color-text-2);
+    cursor: not-allowed;
+    opacity: 0.6;
 }
 
 .chapter-link {
