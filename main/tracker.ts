@@ -100,11 +100,6 @@ function chikariPath(story: Story): string {
     return `${match[1]}/${match[2]}`;
 }
 
-// // ❌ Puppeteer-based — leave stub
-// async function ranobesCheck(_: Story): Promise<Chapter[]> {
-//     throw new Error("ranobesCheck must be run locally (Puppeteer required)");
-// }
-
 async function parseRanobes(story: Story, response: string): Promise<Chapter[]> {
     const $ = cheerio.load(response);
 

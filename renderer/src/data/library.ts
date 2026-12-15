@@ -292,30 +292,18 @@ export class Library {
     constructor() {
         this.stories = []
     }
-    // Alternative better approach: use a static async factory method
     static async create(): Promise<Library> {
-        let jsonList: StoryData[];
-
-        try {
-            jsonList = await api.loadLibrary();
-        } catch (error) {
-            if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-                jsonList = [];
-            } else {
-                throw error;
-            }
-        }
+        const jsonList = await api.loadLibrary();
         const library = new Library();
         library.stories = jsonList.map(story => new Story(story));
         library.stories.forEach(story => story.setCover())
         return library;
     }
 
-    // In dev mode (Firestore/emulator) this only pushes what actually changed -
-    // deleted stories, edited metadata, dirty chapters, or a full chapter replace
-    // for structural edits - instead of rewriting the whole library every time,
-    // which would burn through Firestore's free daily write quota fast once this
-    // points at a real project. Packaged builds still use the old blanket file save.
+    // Only pushes what actually changed - deleted stories, edited metadata, dirty
+    // chapters, or a full chapter replace for structural edits - instead of
+    // rewriting the whole library every time, which would burn through
+    // Firestore's free daily write quota fast.
     saveLibrary(): Promise<void> {
         const run = this.saveChain.then(() => this.doSaveLibrary());
         // Keep the chain itself always resolving, so one failed save doesn't
@@ -328,13 +316,6 @@ export class Library {
     private async doSaveLibrary(): Promise<void> {
         if (this.viewingLoadedFile) {
             console.log('Viewing a loaded file - changes are not being saved.');
-            return;
-        }
-
-        if (!api.useFirestore) {
-            const result = await api.saveLibrary(this.stories.map(s => s.serialize()));
-            if (!result.success) throw new Error('Failed to save library to file');
-            console.log('Saved Successfully');
             return;
         }
 

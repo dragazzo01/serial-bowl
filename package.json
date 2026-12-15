@@ -15,7 +15,6 @@
     "watch:main": "tsc -w -p main/tsconfig.json",
     "clean": "rimraf dist release",
     "serve": "cd renderer && npm run serve",
-    "netlify": "netlify dev",
     "prod": "npm run clean && npm run build && npx electron-builder --linux snap && sudo snap install ./release/serial-bowl_1.0.0_amd64.snap --dangerous",
     "test": "npx ts-node scripts/test.ts",
     "emulators": "firebase emulators:start --project demo-serial-bowl --import=./.emulator-data --export-on-exit",
@@ -30,15 +29,12 @@
     "puppeteer": "^24.39.1"
   },
   "devDependencies": {
-    "@types/cheerio": "^0.22.35",
     "@types/node": "^20.0.0",
-    "@types/puppeteer": "^5.4.7",
     "@types/react": "^19.1.10",
     "concurrently": "^8.2.2",
     "electron": "^41.0.2",
     "electron-builder": "^26.0.12",
     "firebase-tools": "^15.23.0",
-    "playwright": "^1.60.0",
     "typescript": "^5.0.0",
     "wait-on": "^7.0.1"
   },
